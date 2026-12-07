@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner Wyckoff</title>
+<style>
+  :root{
+    --fundo:#0a0e13; --cartao:#111823; --cartao2:#0e1520; --borda:#1e2a38;
+    --texto:#e6edf5; --suave:#8b9bb0; --fraco:#5d6e84;
+    --verde:#19c37d; --ambar:#f0b429; --vermelho:#e5484d; --azul:#4c8dff; --roxo:#9b7bff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fundo);color:var(--texto);
+       font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--azul)}
+  header{position:sticky;top:0;z-index:20;background:rgba(10,14,19,.95);
+         border-bottom:1px solid var(--borda);backdrop-filter:blur(8px)}
+  .faixa{display:flex;gap:16px;align-items:center;padding:12px 18px;flex-wrap:wrap}
+  .marca{font-weight:700;letter-spacing:.3px;font-size:15px}
+  .marca span{color:var(--verde)}
+  .status{color:var(--suave);font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}
+  .status b{color:var(--texto);font-weight:600}
+  .crescer{flex:1}
+  button,select,input,textarea{font:inherit;color:var(--texto);background:var(--cartao2);
+       border:1px solid var(--borda);border-radius:8px;padding:7px 10px}
+  button{cursor:pointer}
+  button:hover{border-color:#2d4055}
+  button.primario{background:var(--verde);color:#04150d;border-color:transparent;font-weight:600}
+  button.sutil{background:transparent}
+  nav{display:flex;gap:4px;padding:0 14px 10px}
+  nav button{border:none;background:transparent;color:var(--suave);padding:8px 12px;border-radius:8px}
+  nav button.ativo{background:var(--cartao);color:var(--texto);box-shadow:inset 0 0 0 1px var(--borda)}
+  main{padding:18px;max-width:1500px;margin:0 auto}
+  .filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px}
+  .cartao{background:var(--cartao);border:1px solid var(--borda);border-radius:12px;padding:14px}
+  .cartao.destaque{border-color:rgba(25,195,125,.5);box-shadow:0 0 0 1px rgba(25,195,125,.18)}
+  .topo-cartao{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+  .par{font-size:16px;font-weight:700;letter-spacing:.2px}
+  .tf{color:var(--suave);font-size:12px;border:1px solid var(--borda);border-radius:999px;padding:1px 7px}
+  .preco{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--suave)}
+  .selo{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.4px;
+        padding:3px 9px;border-radius:999px;text-transform:uppercase}
+  .selo.comprar{background:rgba(25,195,125,.16);color:var(--verde)}
+  .selo.preparar{background:rgba(240,180,41,.16);color:var(--ambar)}
+  .selo.evitar{background:rgba(229,72,77,.16);color:var(--vermelho)}
+  .selo.neutro{background:rgba(139,155,176,.14);color:var(--suave)}
+  .barra{height:6px;border-radius:999px;background:#17202c;margin:10px 0 4px;overflow:hidden}
+  .barra i{display:block;height:100%;border-radius:999px;background:var(--verde)}
+  .barra.preparar i{background:var(--ambar)} .barra.evitar i{background:var(--vermelho)}
+  .barra.neutro i{background:var(--fraco)}
+  .score{display:flex;justify-content:space-between;font-size:12px;color:var(--suave)}
+  .fase{margin:10px 0 6px;font-size:13px;color:var(--texto)}
+  .fichas{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  .ficha{font-size:11.5px;padding:2px 8px;border-radius:6px;background:#15202d;color:var(--suave);
+         border:1px solid var(--borda)}
+  .ficha.compra{color:var(--verde);border-color:rgba(25,195,125,.35)}
+  .ficha.venda{color:var(--vermelho);border-color:rgba(229,72,77,.35)}
+  ul.lista{margin:8px 0 0;padding-left:16px;color:var(--suave);font-size:12.5px}
+  ul.lista li{margin:2px 0}
+  ul.lista.contra li{color:#c98a8d}
+  .niveis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;
+          background:var(--cartao2);border:1px solid var(--borda);border-radius:10px;padding:10px}
+  .niveis div{font-size:11px;color:var(--fraco);text-transform:uppercase;letter-spacing:.4px}
+  .niveis b{display:block;font-size:13.5px;color:var(--texto);font-variant-numeric:tabular-nums;
+            letter-spacing:0;text-transform:none}
+  .gatilho{margin-top:10px;font-size:12.5px;color:var(--ambar);background:rgba(240,180,41,.08);
+           border:1px solid rgba(240,180,41,.25);border-radius:8px;padding:8px 10px}
+  .acoes{display:flex;gap:8px;margin-top:12px}
+  .acoes button{font-size:12.5px;padding:6px 10px}
+  canvas{display:block;width:100%;border-radius:10px;background:var(--cartao2);
+         border:1px solid var(--borda)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--borda);
+        font-variant-numeric:tabular-nums}
+  th{color:var(--suave);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  td.pos{color:var(--verde)} td.neg{color:var(--vermelho)}
+  .formulario{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
+              align-items:end;margin-bottom:16px}
+  .campo{display:flex;flex-direction:column;gap:4px}
+  .campo label{font-size:11.5px;color:var(--suave);text-transform:uppercase;letter-spacing:.4px}
+  .oculto{display:none}
+  .painel-duplo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .vazio{color:var(--fraco);padding:40px;text-align:center;border:1px dashed var(--borda);
+         border-radius:12px}
+  .erros{color:#e8a0a3;font-size:12px;margin-top:10px}
+  h2{font-size:15px;margin:0 0 10px} h3{font-size:13px;color:var(--suave);margin:18px 0 8px;
+     text-transform:uppercase;letter-spacing:.5px}
+  .mono{font-variant-numeric:tabular-nums}
+  @media(max-width:900px){.painel-duplo{grid-template-columns:1fr}.grade{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="faixa">
+    <div class="marca">Scanner <span>Wyckoff</span> + confluencias</div>
+    <div class="status" id="status">carregando...</div>
+    <div class="crescer"></div>
+    <label class="status"><input type="checkbox" id="auto" checked> atualizar</label>
+    <label class="status"><input type="checkbox" id="avisos"> avisos do navegador</label>
+    <button class="sutil" id="btn-testar">testar alertas</button>
+    <button class="primario" id="btn-varrer">varrer agora</button>
+  </div>
+  <nav>
+    <button data-aba="radar" class="ativo">Radar</button>
+    <button data-aba="grafico">Grafico</button>
+    <button data-aba="diario">Diario</button>
+    <button data-aba="estatisticas">Estatisticas</button>
+    <button data-aba="alertas">Alertas</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ------------------------------------------------------------------ RADAR -->
+  <section id="aba-radar">
+    <div class="filtros">
+      <input id="busca" placeholder="filtrar par (ex.: SOL)" style="width:180px">
+      <select id="f-tf"><option value="">todos os timeframes</option></select>
+      <select id="f-veredito">
+        <option value="">todos os vereditos</option>
+        <option value="comprar">vale a pena comprar</option>
+        <option value="preparar">quase - esperar gatilho</option>
+        <option value="evitar">nao comprar</option>
+        <option value="neutro">neutro</option>
+      </select>
+      <label class="status">score minimo <input id="f-score" type="number" value="0" min="0" max="100" style="width:70px"></label>
+      <label class="status"><input type="checkbox" id="f-faixa"> so com faixa de Wyckoff</label>
+      <span class="status" id="contagem"></span>
+    </div>
+    <div class="grade" id="grade"></div>
+    <div class="erros" id="erros"></div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- GRAFICO -->
+  <section id="aba-grafico" class="oculto">
+    <div class="filtros">
+      <select id="g-par"></select>
+      <select id="g-tf"></select>
+      <span class="status" id="g-resumo"></span>
+    </div>
+    <canvas id="grafico" height="420"></canvas>
+    <div class="painel-duplo" style="margin-top:14px">
+      <div class="cartao" id="g-detalhe"></div>
+      <div class="cartao" id="g-modelos"></div>
+    </div>
+  </section>
+
+  <!-- ----------------------------------------------------------------- DIARIO -->
+  <section id="aba-diario" class="oculto">
+    <div class="cartao">
+      <h2>Nova operacao</h2>
+      <div class="formulario">
+        <div class="campo"><label>par</label><input id="o-symbol" placeholder="BTCUSDT"></div>
+        <div class="campo"><label>timeframe</label><input id="o-tf" placeholder="5m"></div>
+        <div class="campo"><label>direcao</label>
+          <select id="o-direcao"><option value="compra">compra</option><option value="venda">venda</option></select></div>
+        <div class="campo"><label>entrada</label><input id="o-entrada" type="number" step="any"></div>
+        <div class="campo"><label>stop</label><input id="o-stop" type="number" step="any"></div>
+        <div class="campo"><label>alvo</label><input id="o-alvo" type="number" step="any"></div>
+        <div class="campo"><label>risco (USD)</label><input id="o-risco" type="number" step="any"></div>
+        <div class="campo"><label>fase Wyckoff</label><input id="o-fase" placeholder="C"></div>
+        <div class="campo" style="grid-column:span 2"><label>modelos</label>
+          <select id="o-modelos" multiple size="4"></select></div>
+        <div class="campo" style="grid-column:span 2"><label>notas</label><textarea id="o-notas" rows="3"></textarea></div>
+        <div class="campo"><label>&nbsp;</label><button class="primario" id="btn-salvar-op">registrar</button></div>
+      </div>
+      <div class="erros" id="o-erro"></div>
+    </div>
+
+    <h3>Em aberto</h3>
+    <div class="cartao"><table id="tabela-abertas"></table></div>
+    <h3>Fechadas</h3>
+    <div class="cartao"><table id="tabela-fechadas"></table></div>
+  </section>
+
+  <!-- ----------------------------------------------------------- ESTATISTICAS -->
+  <section id="aba-estatisticas" class="oculto">
+    <div class="painel-duplo">
+      <div class="cartao"><h2>Resultado geral</h2><table id="e-geral"></table></div>
+      <div class="cartao"><h2>Curva de R acumulado</h2><canvas id="curva" height="220"></canvas></div>
+    </div>
+    <h3>Por modelo</h3><div class="cartao"><table id="e-modelo"></table></div>
+    <h3>Por par</h3><div class="cartao"><table id="e-par"></table></div>
+    <h3>Por fase de Wyckoff</h3><div class="cartao"><table id="e-fase"></table></div>
+    <h3>Por horario de entrada</h3><div class="cartao"><table id="e-hora"></table></div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- ALERTAS -->
+  <section id="aba-alertas" class="oculto">
+    <div class="cartao"><table id="tabela-alertas"></table></div>
+    <div class="erros" id="a-erros"></div>
+  </section>
+</main>
+
+<script>
+const estado = {dados:null, aba:"radar", selecionado:null, ultimoAlerta:0, config:null};
+const fmt = (v,d=6)=> (v===null||v===undefined||isNaN(v)) ? "-" : Number(v).toPrecision(d).replace(/\.?0+$/,"");
+const pct = v => (v===null||v===undefined)?"-":Number(v).toFixed(1);
+const hora = ts => ts? new Date(ts*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : "-";
+const dataHora = ts => ts? new Date(ts*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "-";
+
+async function obter(rota){ const r = await fetch(rota); return r.json(); }
+async function enviar(rota, corpo){
+  const r = await fetch(rota,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo||{})});
+  return r.json();
+}
+
+/* ------------------------------------------------------------------ navegacao */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("ativo"));
+  b.classList.add("ativo");
+  estado.aba=b.dataset.aba;
+  document.querySelectorAll("main section").forEach(s=>s.classList.add("oculto"));
+  document.getElementById("aba-"+estado.aba).classList.remove("oculto");
+  if(estado.aba==="diario") carregarDiario();
+  if(estado.aba==="estatisticas") carregarEstatisticas();
+  if(estado.aba==="alertas") carregarAlertas();
+  if(estado.aba==="grafico") desenharGrafico();
+});
+
+/* --------------------------------------------------------------------- radar */
+function cartaoAtivo(r){
+  const c = r.confluencia, w = r.wyckoff||{};
+  const eventos = (w.eventos||[]).map(e=>`<span class="ficha ${e.direcao}">${e.tipo.replace(/_/g," ")} ${Math.round(e.forca*100)}%</span>`).join("");
+  const favor = (c.a_favor||[]).map(a=>`<li><b>${a.nome}</b> — ${a.resumo||""}</li>`).join("");
+  const contra = (c.ressalvas||[]).slice(0,4).map(a=>`<li>${a}</li>`).join("");
+  const n = c.niveis;
+  const niveis = n ? `<div class="niveis" style="grid-template-columns:repeat(5,1fr)">
+      <div>entrada<b>${fmt(n.entrada)}</b></div>
+      <div>stop<b>${fmt(n.stop)}</b></div>
+      <div>alvo 1<b>${fmt(n.alvo1)}</b></div>
+      <div>alvo 2<b>${fmt(n.alvo2)}</b></div>
+      <div>risco/retorno<b>${n.risco_retorno??"-"}${n.risco_retorno_alvo2?" / "+n.risco_retorno_alvo2:""}</b></div></div>
+      ${n.entrada_ideal?`<div class="score" style="margin-top:6px"><span>zona ideal de entrada</span><b>${fmt(n.entrada_ideal)}${n.distancia_entrada_atr!=null?` (${n.distancia_entrada_atr}x ATR daqui)`:""}</b></div>`:""}` : "";
+  return `<div class="cartao ${c.veredito==="comprar"?"destaque":""}">
+    <div class="topo-cartao">
+      <span class="par">${r.symbol}</span>
+      <span class="tf">${r.timeframe}</span>
+      <span class="preco">${fmt(r.preco)}</span>
+    </div>
+    <span class="selo ${c.veredito}">${c.veredito_texto}</span>
+    <div class="barra ${c.veredito}"><i style="width:${Math.min(100,c.score)}%"></i></div>
+    <div class="score"><span>score de confluencia</span><b>${pct(c.score)}/100</b></div>
+    <div class="fase">${w.fase_nome? w.fase_nome : "sem faixa de lateralizacao"}</div>
+    <div class="fichas">${eventos}</div>
+    ${favor?`<ul class="lista">${favor}</ul>`:""}
+    ${contra?`<ul class="lista contra">${contra}</ul>`:""}
+    ${niveis}
+    ${c.gatilho?`<div class="gatilho">gatilho: ${c.gatilho}</div>`:""}
+    <div class="acoes">
+      <button onclick="verGrafico('${r.symbol}','${r.timeframe}')">ver grafico</button>
+      <button onclick="prepararOperacao('${r.symbol}','${r.timeframe}')">registrar operacao</button>
+    </div>
+  </div>`;
+}
+
+function filtrados(){
+  const d = estado.dados; if(!d) return [];
+  const busca = document.getElementById("busca").value.trim().toUpperCase();
+  const tf = document.getElementById("f-tf").value;
+  const ver = document.getElementById("f-veredito").value;
+  const minimo = Number(document.getElementById("f-score").value||0);
+  const soFaixa = document.getElementById("f-faixa").checked;
+  return (d.resultados||[]).filter(r=>{
+    if(busca && !r.symbol.includes(busca)) return false;
+    if(tf && r.timeframe!==tf) return false;
+    if(ver && r.confluencia.veredito!==ver) return false;
+    if(r.confluencia.score < minimo) return false;
+    if(soFaixa && !(r.wyckoff&&r.wyckoff.faixa)) return false;
+    return true;
+  });
+}
+
+function pintarRadar(){
+  const lista = filtrados();
+  document.getElementById("grade").innerHTML = lista.length
+    ? lista.map(cartaoAtivo).join("")
+    : `<div class="vazio">nenhum ativo com esses filtros no ciclo atual</div>`;
+  document.getElementById("contagem").textContent = `${lista.length} de ${(estado.dados.resultados||[]).length} leituras`;
+  const erros = estado.dados.erros||[];
+  document.getElementById("erros").innerHTML = erros.length? "avisos: "+erros.slice(0,5).join(" | ") : "";
+}
+
+function pintarStatus(){
+  const d = estado.dados;
+  const cont = {};
+  (d.resultados||[]).forEach(r=>cont[r.confluencia.veredito]=(cont[r.confluencia.veredito]||0)+1);
+  document.getElementById("status").innerHTML = `
+    <span>ciclo <b>${d.ciclo||0}</b></span>
+    <span>atualizado <b>${hora(d.atualizado_em)}</b></span>
+    <span>pares <b>${(d.universo||[]).length}</b></span>
+    <span>comprar <b style="color:var(--verde)">${cont.comprar||0}</b></span>
+    <span>esperar gatilho <b style="color:var(--ambar)">${cont.preparar||0}</b></span>
+    <span>alertas <b>${d.alertas_enviados||0}</b></span>
+    ${d.varrendo?"<span>varrendo...</span>":""}`;
+}
+
+/* -------------------------------------------------------------------- grafico */
+function verGrafico(symbol, tf){
+  estado.selecionado = {symbol, timeframe: tf};
+  document.querySelector('nav button[data-aba="grafico"]').click();
+}
+
+function acharResultado(){
+  const sel = estado.selecionado;
+  const lista = (estado.dados&&estado.dados.resultados)||[];
+  if(!lista.length) return null;
+  if(!sel) return lista[0];
+  return lista.find(r=>r.symbol===sel.symbol && r.timeframe===sel.timeframe) || lista[0];
+}
+
+function desenharGrafico(){
+  const r = acharResultado();
+  const canvas = document.getElementById("grafico");
+  const ctx = canvas.getContext("2d");
+  const largura = canvas.clientWidth, altura = canvas.height;
+  canvas.width = largura*devicePixelRatio; canvas.height = altura*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  ctx.clearRect(0,0,largura,altura);
+  if(!r || !r.candles){ document.getElementById("g-resumo").textContent="sem dados"; return; }
+
+  const velas = r.candles;
+  const margem = {esq:8, dir:64, topo:12, base:70};
+  const area = {l:margem.esq, t:margem.topo, w:largura-margem.esq-margem.dir, h:altura-margem.topo-margem.base};
+  let maximo = Math.max(...velas.map(v=>v.h)), minimo = Math.min(...velas.map(v=>v.l));
+  const w = r.wyckoff||{};
+  if(w.faixa){ maximo=Math.max(maximo,w.faixa.topo); minimo=Math.min(minimo,w.faixa.fundo); }
+  const folga = (maximo-minimo)*0.06; maximo+=folga; minimo-=folga;
+  const px = i => area.l + (i+0.5)*(area.w/velas.length);
+  const py = p => area.t + area.h*(1-(p-minimo)/(maximo-minimo));
+  const largura_vela = Math.max(1.5,(area.w/velas.length)*0.62);
+
+  // grade e escala
+  ctx.strokeStyle="#1b2531"; ctx.fillStyle="#5d6e84"; ctx.font="10px system-ui"; ctx.lineWidth=1;
+  for(let k=0;k<=4;k++){
+    const y = area.t + area.h*k/4;
+    ctx.beginPath(); ctx.moveTo(area.l,y); ctx.lineTo(area.l+area.w,y); ctx.stroke();
+    ctx.fillText(fmt(maximo-(maximo-minimo)*k/4,6), area.l+area.w+6, y+3);
+  }
+
+  // caixa da faixa de Wyckoff
+  if(w.faixa){
+    const x0 = px(Math.max(0, velas.length - w.faixa.janela));
+    ctx.fillStyle="rgba(76,141,255,.10)";
+    ctx.fillRect(x0, py(w.faixa.topo), area.l+area.w-x0, py(w.faixa.fundo)-py(w.faixa.topo));
+    ctx.strokeStyle="rgba(76,141,255,.55)"; ctx.setLineDash([4,3]);
+    [w.faixa.topo,w.faixa.fundo].forEach(nivel=>{
+      ctx.beginPath(); ctx.moveTo(x0,py(nivel)); ctx.lineTo(area.l+area.w,py(nivel)); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+
+  // perfil de volume: POC e area de valor
+  const p = r.perfil_volume||{};
+  [[p.poc,"rgba(155,123,255,.8)","POC"],[p.vah,"rgba(155,123,255,.35)","VAH"],[p.val,"rgba(155,123,255,.35)","VAL"]]
+    .forEach(([nivel,cor,rotulo])=>{
+      if(!nivel) return;
+      ctx.strokeStyle=cor; ctx.beginPath(); ctx.moveTo(area.l,py(nivel)); ctx.lineTo(area.l+area.w,py(nivel)); ctx.stroke();
+      ctx.fillStyle=cor; ctx.fillText(rotulo, area.l+4, py(nivel)-3);
+    });
+
+  // volume
+  const volMax = Math.max(...velas.map(v=>v.v))||1;
+  velas.forEach((v,i)=>{
+    const h = (margem.base-28)*(v.v/volMax);
+    ctx.fillStyle = v.c>=v.o ? "rgba(25,195,125,.35)" : "rgba(229,72,77,.35)";
+    ctx.fillRect(px(i)-largura_vela/2, altura-26-h, largura_vela, h);
+  });
+
+  // candles
+  velas.forEach((v,i)=>{
+    const subiu = v.c>=v.o;
+    ctx.strokeStyle = subiu? "#19c37d":"#e5484d"; ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.moveTo(px(i),py(v.h)); ctx.lineTo(px(i),py(v.l)); ctx.stroke();
+    const y0=py(Math.max(v.o,v.c)), y1=py(Math.min(v.o,v.c));
+    ctx.fillRect(px(i)-largura_vela/2, y0, largura_vela, Math.max(1,y1-y0));
+  });
+
+  // marcadores de eventos
+  const base = velas.length;
+  (w.eventos||[]).forEach(e=>{
+    const alvo = velas.findIndex(v=>v.t===e.tempo);
+    const idx = alvo>=0? alvo : base-1;
+    const v = velas[idx];
+    const compra = e.direcao==="compra";
+    const y = compra? py(v.l)+14 : py(v.h)-14;
+    ctx.fillStyle = compra? "#19c37d":"#e5484d";
+    ctx.beginPath();
+    ctx.moveTo(px(idx), compra? y-8 : y+8);
+    ctx.lineTo(px(idx)-5, y); ctx.lineTo(px(idx)+5, y); ctx.closePath(); ctx.fill();
+    ctx.font="9px system-ui";
+    ctx.fillText(e.tipo.replace(/_/g," "), px(idx)-14, compra? y+12 : y-6);
+  });
+
+  document.getElementById("g-resumo").textContent =
+    `${r.symbol} ${r.timeframe} — ${r.confluencia.veredito_texto} (score ${pct(r.confluencia.score)})`;
+
+  const c = r.confluencia;
+  document.getElementById("g-detalhe").innerHTML = `<h2>Leitura</h2>
+    <div class="fase">${(r.wyckoff&&r.wyckoff.resumo)||"-"}</div>
+    ${c.niveis?`<div class="niveis">
+      <div>entrada<b>${fmt(c.niveis.entrada)}</b></div>
+      <div>stop<b>${fmt(c.niveis.stop)}</b></div>
+      <div>alvo 1<b>${fmt(c.niveis.alvo1)}</b></div>
+      <div>alvo 2<b>${fmt(c.niveis.alvo2)}</b></div></div>`:""}
+    ${c.gatilho?`<div class="gatilho">gatilho: ${c.gatilho}</div>`:""}
+    ${c.ressalvas&&c.ressalvas.length?`<ul class="lista contra">${c.ressalvas.map(x=>`<li>${x}</li>`).join("")}</ul>`:""}
+    <div class="acoes"><button onclick="prepararOperacao('${r.symbol}','${r.timeframe}')">registrar operacao</button></div>`;
+
+  const modelos = [["wyckoff","Wyckoff"],["ict","Smart Money / ICT"],["vsa","VSA"],
+                   ["perfil_volume","Perfil de volume"],["compressao","Compressao"],["contexto","Contexto maior"]];
+  document.getElementById("g-modelos").innerHTML = `<h2>Modelos</h2><table>
+    ${modelos.map(([k,nome])=>{
+      const m = r[k]; if(!m) return "";
+      const dir = m.direcao? `<span class="ficha ${m.direcao}">${m.direcao}</span>`:`<span class="ficha">neutro</span>`;
+      return `<tr><td><b>${nome}</b><br><span style="color:var(--suave);font-size:12px">${m.resumo||""}</span></td>
+              <td style="width:90px">${dir}</td><td style="width:60px">${((m.pontuacao||0)*100).toFixed(0)}%</td></tr>`;
+    }).join("")}</table>`;
+}
+
+/* --------------------------------------------------------------------- diario */
+function prepararOperacao(symbol, tf){
+  const r = (estado.dados.resultados||[]).find(x=>x.symbol===symbol&&x.timeframe===tf);
+  document.querySelector('nav button[data-aba="diario"]').click();
+  document.getElementById("o-symbol").value = symbol;
+  document.getElementById("o-tf").value = tf;
+  if(r){
+    const n = r.confluencia.niveis||{};
+    document.getElementById("o-direcao").value = r.confluencia.direcao==="venda"?"venda":"compra";
+    document.getElementById("o-entrada").value = n.entrada??"";
+    document.getElementById("o-stop").value = n.stop??"";
+    document.getElementById("o-alvo").value = n.alvo1??"";
+    document.getElementById("o-fase").value = (r.wyckoff&&r.wyckoff.fase)||"";
+    document.getElementById("o-notas").value =
+      `score ${pct(r.confluencia.score)}; ` + (r.confluencia.a_favor||[]).map(a=>a.nome).join(", ");
+    const sel = document.getElementById("o-modelos");
+    const favoraveis = new Set((r.confluencia.a_favor||[]).map(a=>a.modelo));
+    [...sel.options].forEach(op=>op.selected = favoraveis.has(op.value));
+  }
+}
+
+async function carregarDiario(){
+  const d = await obter("/api/operacoes");
+  const abertas = d.operacoes.filter(o=>o.status==="aberta");
+  const fechadas = d.operacoes.filter(o=>o.status!=="aberta");
+  document.getElementById("tabela-abertas").innerHTML = abertas.length? `
+    <tr><th>aberta</th><th>par</th><th>tf</th><th>dir</th><th>entrada</th><th>stop</th><th>alvo</th>
+        <th>modelos</th><th>saida</th><th></th></tr>
+    ${abertas.map(o=>`<tr>
+      <td>${dataHora(o.aberto_em)}</td><td><b>${o.symbol}</b></td><td>${o.timeframe}</td><td>${o.direcao}</td>
+      <td>${fmt(o.entrada)}</td><td>${fmt(o.stop)}</td><td>${fmt(o.alvo)}</td>
+      <td style="font-size:11.5px;color:var(--suave)">${(o.modelos||[]).join(", ")}</td>
+      <td><input type="number" step="any" id="saida-${o.id}" style="width:110px"></td>
+      <td><button onclick="fecharOperacao(${o.id})">fechar</button>
+          <button class="sutil" onclick="removerOperacao(${o.id})">x</button></td></tr>`).join("")}`
+    : `<tr><td style="color:var(--fraco)">nenhuma operacao aberta</td></tr>`;
+
+  document.getElementById("tabela-fechadas").innerHTML = fechadas.length? `
+    <tr><th>fechada</th><th>par</th><th>tf</th><th>dir</th><th>entrada</th><th>saida</th>
+        <th>R</th><th>USD</th><th>modelos</th><th></th></tr>
+    ${fechadas.map(o=>`<tr>
+      <td>${dataHora(o.fechado_em)}</td><td><b>${o.symbol}</b></td><td>${o.timeframe}</td><td>${o.direcao}</td>
+      <td>${fmt(o.entrada)}</td><td>${fmt(o.saida)}</td>
+      <td class="${o.resultado_r>0?"pos":"neg"}">${o.resultado_r!=null?o.resultado_r.toFixed(2):"-"}</td>
+      <td class="${o.resultado_usd>0?"pos":"neg"}">${o.resultado_usd!=null?o.resultado_usd.toFixed(2):"-"}</td>
+      <td style="font-size:11.5px;color:var(--suave)">${(o.modelos||[]).join(", ")}</td>
+      <td><button class="sutil" onclick="removerOperacao(${o.id})">x</button></td></tr>`).join("")}`
+    : `<tr><td style="color:var(--fraco)">nenhuma operacao fechada</td></tr>`;
+}
+
+async function fecharOperacao(id){
+  const saida = document.getElementById("saida-"+id).value;
+  if(!saida) return alert("informe o preco de saida");
+  await enviar("/api/operacoes/fechar",{id, saida});
+  carregarDiario();
+}
+async function removerOperacao(id){
+  if(!confirm("remover esta operacao?")) return;
+  await enviar("/api/operacoes/remover",{id});
+  carregarDiario();
+}
+
+document.getElementById("btn-salvar-op").onclick = async ()=>{
+  const corpo = {
+    symbol: document.getElementById("o-symbol").value,
+    timeframe: document.getElementById("o-tf").value,
+    direcao: document.getElementById("o-direcao").value,
+    entrada: document.getElementById("o-entrada").value,
+    stop: document.getElementById("o-stop").value,
+    alvo: document.getElementById("o-alvo").value,
+    risco_usd: document.getElementById("o-risco").value,
+    fase_wyckoff: document.getElementById("o-fase").value,
+    modelos: [...document.getElementById("o-modelos").selectedOptions].map(o=>o.value),
+    notas: document.getElementById("o-notas").value,
+  };
+  const r = await enviar("/api/operacoes", corpo);
+  document.getElementById("o-erro").textContent = r.erro||"";
+  if(!r.erro){ ["o-entrada","o-stop","o-alvo","o-notas"].forEach(id=>document.getElementById(id).value=""); carregarDiario(); }
+};
+
+/* --------------------------------------------------------------- estatisticas */
+function tabelaEstat(obj, rotulo){
+  const linhas = Object.entries(obj||{}).filter(([,v])=>v);
+  if(!linhas.length) return `<tr><td style="color:var(--fraco)">sem operacoes fechadas</td></tr>`;
+  return `<tr><th>${rotulo}</th><th>ops</th><th>acerto</th><th>soma R</th><th>media R</th>
+              <th>fator lucro</th><th>USD</th></tr>` +
+    linhas.map(([k,v])=>`<tr><td><b>${k}</b></td><td>${v.operacoes}</td><td>${v.taxa_acerto}%</td>
+      <td class="${v.soma_r>0?"pos":"neg"}">${v.soma_r}</td><td class="${v.media_r>0?"pos":"neg"}">${v.media_r}</td>
+      <td>${v.fator_lucro??"-"}</td><td class="${v.resultado_usd>0?"pos":"neg"}">${v.resultado_usd}</td></tr>`).join("");
+}
+
+async function carregarEstatisticas(){
+  const e = await obter("/api/estatisticas");
+  const g = e.geral||{};
+  document.getElementById("e-geral").innerHTML = g.operacoes? `
+    <tr><td>operacoes fechadas</td><td><b>${g.operacoes}</b></td></tr>
+    <tr><td>abertas agora</td><td><b>${e.abertas}</b></td></tr>
+    <tr><td>taxa de acerto</td><td><b>${g.taxa_acerto}%</b></td></tr>
+    <tr><td>soma de R</td><td class="${g.soma_r>0?"pos":"neg"}"><b>${g.soma_r}</b></td></tr>
+    <tr><td>media por operacao (R)</td><td class="${g.media_r>0?"pos":"neg"}"><b>${g.media_r}</b></td></tr>
+    <tr><td>fator de lucro</td><td><b>${g.fator_lucro??"-"}</b></td></tr>
+    <tr><td>melhor / pior (R)</td><td><b>${g.melhor_r} / ${g.pior_r}</b></td></tr>
+    <tr><td>drawdown maximo (R)</td><td class="neg"><b>${e.drawdown_maximo_r}</b></td></tr>
+    <tr><td>resultado em USD</td><td class="${g.resultado_usd>0?"pos":"neg"}"><b>${g.resultado_usd}</b></td></tr>`
+    : `<tr><td style="color:var(--fraco)">registre e feche operacoes para ver as estatisticas</td></tr>`;
+  document.getElementById("e-modelo").innerHTML = tabelaEstat(e.por_modelo,"modelo");
+  document.getElementById("e-par").innerHTML = tabelaEstat(e.por_par,"par");
+  document.getElementById("e-fase").innerHTML = tabelaEstat(e.por_fase,"fase");
+  document.getElementById("e-hora").innerHTML = tabelaEstat(e.por_hora,"hora");
+
+  const canvas = document.getElementById("curva"), ctx = canvas.getContext("2d");
+  const largura = canvas.clientWidth, altura = canvas.height;
+  canvas.width=largura*devicePixelRatio; canvas.height=altura*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio); ctx.clearRect(0,0,largura,altura);
+  const curva = e.curva_r||[];
+  if(curva.length<2){ ctx.fillStyle="#5d6e84"; ctx.font="12px system-ui";
+    ctx.fillText("sem operacoes fechadas suficientes", 14, altura/2); return; }
+  const valores = curva.map(p=>p.r_acumulado);
+  const maximo = Math.max(...valores,0.5), minimo = Math.min(...valores,-0.5);
+  const px = i => 10 + i*((largura-20)/(curva.length-1));
+  const py = v => 14 + (altura-28)*(1-(v-minimo)/(maximo-minimo));
+  ctx.strokeStyle="#1b2531"; ctx.beginPath(); ctx.moveTo(10,py(0)); ctx.lineTo(largura-10,py(0)); ctx.stroke();
+  ctx.strokeStyle="#19c37d"; ctx.lineWidth=2; ctx.beginPath();
+  curva.forEach((p,i)=> i? ctx.lineTo(px(i),py(p.r_acumulado)) : ctx.moveTo(px(i),py(p.r_acumulado)));
+  ctx.stroke();
+}
+
+/* -------------------------------------------------------------------- alertas */
+async function carregarAlertas(){
+  const d = await obter("/api/alertas?limite=80");
+  document.getElementById("tabela-alertas").innerHTML = (d.alertas||[]).length? `
+    <tr><th>quando</th><th>par</th><th>tf</th><th>veredito</th><th>score</th><th>mensagem</th></tr>
+    ${d.alertas.map(a=>`<tr><td>${dataHora(a.criado_em)}</td><td><b>${a.symbol}</b></td><td>${a.timeframe}</td>
+      <td><span class="selo ${a.veredito}">${a.veredito}</span></td><td>${pct(a.score)}</td>
+      <td style="color:var(--suave);font-size:12px">${(a.mensagem||"").split("\n")[0]}</td></tr>`).join("")}`
+    : `<tr><td style="color:var(--fraco)">nenhum alerta ainda</td></tr>`;
+  document.getElementById("a-erros").textContent = (d.erros||[]).length? "falhas de envio: "+d.erros.join(" | "):"";
+}
+
+/* ------------------------------------------------------------------ avisos */
+function bip(){
+  try{
+    const ac = new (window.AudioContext||window.webkitAudioContext)();
+    const osc = ac.createOscillator(), ganho = ac.createGain();
+    osc.connect(ganho); ganho.connect(ac.destination);
+    osc.frequency.value = 880; ganho.gain.value = 0.08;
+    osc.start(); osc.stop(ac.currentTime+0.18);
+  }catch(e){}
+}
+document.getElementById("avisos").onchange = e=>{
+  if(e.target.checked && "Notification" in window) Notification.requestPermission();
+};
+async function verificarAlertasNovos(){
+  const d = await obter("/api/alertas?limite=10");
+  const lista = d.alertas||[];
+  if(!lista.length) return;
+  const maisNovo = lista[0].criado_em;
+  if(estado.ultimoAlerta && maisNovo > estado.ultimoAlerta){
+    const novos = lista.filter(a=>a.criado_em>estado.ultimoAlerta);
+    bip();
+    if(document.getElementById("avisos").checked && "Notification" in window && Notification.permission==="granted"){
+      novos.forEach(a=> new Notification(`${a.symbol} ${a.timeframe}`,
+        {body:`${a.veredito.toUpperCase()} — score ${pct(a.score)}`}));
+    }
+  }
+  estado.ultimoAlerta = maisNovo;
+}
+
+/* ----------------------------------------------------------------- ciclo base */
+async function atualizar(){
+  try{
+    const d = await obter("/api/estado?candles=1");
+    estado.dados = d; estado.config = d.config;
+    const tf = document.getElementById("f-tf");
+    if(tf.options.length<=1) (d.config.timeframes||[]).forEach(t=>tf.add(new Option(t,t)));
+    const sel = document.getElementById("o-modelos");
+    if(!sel.options.length) (d.config.modelos_diario||[]).forEach(m=>sel.add(new Option(m,m)));
+    if(!document.getElementById("o-risco").value && d.config.risco_padrao_usd)
+      document.getElementById("o-risco").value = d.config.risco_padrao_usd;
+    const gpar = document.getElementById("g-par"), gtf = document.getElementById("g-tf");
+    const pares = [...new Set((d.resultados||[]).map(r=>r.symbol))];
+    if(gpar.options.length!==pares.length){
+      const atual = gpar.value; gpar.innerHTML="";
+      pares.forEach(p=>gpar.add(new Option(p,p)));
+      if(pares.includes(atual)) gpar.value=atual;
+    }
+    if(!gtf.options.length) (d.config.timeframes||[]).forEach(t=>gtf.add(new Option(t,t)));
+    pintarStatus(); pintarRadar();
+    if(estado.aba==="grafico") desenharGrafico();
+    verificarAlertasNovos();
+  }catch(e){
+    document.getElementById("status").textContent = "sem contato com o servidor local";
+  }
+}
+
+["busca","f-tf","f-veredito","f-score","f-faixa"].forEach(id=>{
+  const el = document.getElementById(id);
+  el.addEventListener("input", ()=>estado.dados&&pintarRadar());
+  el.addEventListener("change", ()=>estado.dados&&pintarRadar());
+});
+document.getElementById("g-par").onchange = e=>{
+  estado.selecionado = {symbol:e.target.value, timeframe:document.getElementById("g-tf").value};
+  desenharGrafico();
+};
+document.getElementById("g-tf").onchange = e=>{
+  estado.selecionado = {symbol:document.getElementById("g-par").value, timeframe:e.target.value};
+  desenharGrafico();
+};
+document.getElementById("btn-varrer").onclick = async ()=>{
+  document.getElementById("btn-varrer").textContent="varrendo...";
+  await enviar("/api/varrer");
+  setTimeout(()=>{document.getElementById("btn-varrer").textContent="varrer agora"; atualizar();}, 4000);
+};
+document.getElementById("btn-testar").onclick = async ()=>{
+  const r = await enviar("/api/testar-alertas");
+  alert(r.erros&&r.erros.length? "falhas: "+r.erros.join(" | ") : "mensagem de teste enviada pelos canais ativos");
+};
+window.addEventListener("resize", ()=>{ if(estado.aba==="grafico") desenharGrafico(); });
+
+atualizar();
+setInterval(()=>{ if(document.getElementById("auto").checked) atualizar(); }, 15000);
+</script>
+</body>
+</html>
