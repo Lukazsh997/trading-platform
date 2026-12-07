@@ -44,11 +44,23 @@ def comando_painel(cfg):
     servidor = criar_servidor(cfg, motor, diario, notificador)
     endereco = f"http://{cfg['servidor']['host']}:{cfg['servidor']['porta']}"
 
+    ok, detalhe = mod_candles.testar_conexao()
+    if ok:
+        print(f"\nfonte de dados: {detalhe}")
+    else:
+        print(
+            f"\n*** SEM ACESSO AOS DADOS DE MERCADO ***\n{detalhe}\n"
+            "O painel abre assim mesmo e segue tentando. Rode 'python executar.py conexao' "
+            "em outra janela para ver o diagnostico detalhado.\n"
+        )
+
     parar = threading.Event()
     threading.Thread(target=motor.loop, args=(parar,), daemon=True).start()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
     print(f"\nPainel em {endereco}")
+    print("A primeira varredura baixa o historico de todos os pares e leva de 1 a 3 minutos; "
+          "os cartoes vao aparecendo no painel conforme ficam prontos.")
     print(f"Timeframes: {', '.join(cfg['mercado']['timeframes'])} | "
           f"varredura a cada {cfg['varredura']['intervalo_segundos']}s")
     print("Pressione Ctrl+C para encerrar.\n")
@@ -149,11 +161,44 @@ def comando_analisar(cfg, symbol, timeframe):
 
 
 def comando_conexao(cfg):
+    print("testando os enderecos publicos de mercado...\n")
+    linhas, proxies = mod_candles.diagnosticar()
+    for host, ok, detalhe in linhas:
+        print(f"  [{'OK ' if ok else 'X  '}] {host:<38} {detalhe}")
+    if proxies:
+        print("\nproxy configurado no sistema: " + ", ".join(f"{k}={v}" for k, v in proxies.items()))
+
     ok, detalhe = mod_candles.testar_conexao()
-    print(("conexao OK: " if ok else "falha: ") + detalhe)
-    if ok:
-        pares = mod_candles.listar_universo(cfg)
-        print(f"universo: {len(pares)} pares. Primeiros 15: {', '.join(pares[:15])}")
+    print("\n" + ("conexao OK: " if ok else "FALHA: ") + detalhe)
+    if not ok:
+        texto = " ".join(d for _, _, d in linhas).upper()
+        print(
+            "\nO que costuma resolver:\n"
+            "  1. confira se a internet esta funcionando no navegador;\n"
+            "  2. libere o python.exe no firewall do Windows e no antivirus;\n"
+            "  3. se estiver em rede corporativa ou VPN, teste em outra rede (ex.: 4G do celular);\n"
+            "  4. abra https://data-api.binance.vision/api/v3/ping no navegador: se tambem nao abrir,\n"
+            "     o bloqueio e da rede, nao do programa."
+        )
+        if "CERTIFICATE" in texto or "SSL" in texto:
+            print(
+                "\nO erro e de certificado SSL. Normalmente resolve com:\n"
+                "  pip install --upgrade certifi\n"
+                "e, se o antivirus fizer inspecao de HTTPS (Kaspersky, Avast, ESET), desligar\n"
+                "essa inspecao para o python.exe."
+            )
+        if "451" in texto:
+            print(
+                "\nHTTP 451 significa bloqueio regional da Binance. O scanner tenta a Bybit sozinho;\n"
+                "se a Bybit tambem falhar, use uma VPN ou troque a fonte de dados."
+            )
+        return
+    pares = mod_candles.listar_universo(cfg)
+    print(f"universo: {len(pares)} pares. Primeiros 15: {', '.join(pares[:15])}")
+    if pares:
+        amostra = mod_candles.buscar_klines(pares[0], cfg["mercado"]["timeframes"][0], 5)
+        print(f"amostra de candles de {pares[0]}: {len(amostra)} barras, "
+              f"ultimo fechamento {amostra[-1]['close'] if amostra else '-'}")
 
 
 def comando_testar_alertas(cfg):

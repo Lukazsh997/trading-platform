@@ -173,7 +173,33 @@ testes/                cenários sintéticos e verificações
 dados/                 cache de candles, diário e log de alertas (criado ao rodar)
 ```
 
-## 9. Limites honestos
+## 9. Se o radar ficar vazio
+
+**A primeira varredura demora.** Ela baixa o histórico completo (400 candles) de cada par em
+cada timeframe — de 1 a 3 minutos para 80 pares. Os cartões vão aparecendo conforme ficam
+prontos, e o topo do painel mostra *varrendo X de Y*. A partir do segundo ciclo só as
+atualizações são baixadas e cada ciclo leva poucos segundos.
+
+**Se aparecer a faixa vermelha "sem acesso aos dados de mercado"**, rode no terminal:
+
+```bash
+python executar.py conexao
+```
+
+Ele testa endereço por endereço e diz o que falhou. As causas mais comuns:
+
+| sintoma no diagnóstico | o que fazer |
+|---|---|
+| tudo com `URLError` ou timeout | internet caiu, firewall do Windows ou antivírus bloqueando o `python.exe`; teste em outra rede (4G do celular) |
+| `CERTIFICATE_VERIFY_FAILED` | `pip install --upgrade certifi` e desligar a inspeção de HTTPS do antivírus para o Python |
+| `HTTP 451` | bloqueio regional da Binance — o scanner troca sozinho para a Bybit |
+| proxy aparece no diagnóstico | rede corporativa; configure `HTTPS_PROXY` ou use outra rede |
+
+**Fonte de dados alternativa**: se nenhum endereço da Binance responder, o scanner passa a usar
+a API pública da Bybit automaticamente, sem configuração. O topo do painel mostra qual fonte
+está em uso.
+
+## 10. Limites honestos
 
 - O sistema **não** prevê o futuro: ele mede confluência de contexto. Spring de livro falha
   como qualquer outro setup.

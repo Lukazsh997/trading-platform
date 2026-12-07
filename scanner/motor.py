@@ -11,7 +11,7 @@ from . import ict as mod_ict
 from . import perfil as mod_perfil
 from . import vsa as mod_vsa
 from . import wyckoff as mod_wyckoff
-from .candles import Cache, buscar_com_cache, listar_universo
+from .candles import PROVEDOR, Cache, buscar_com_cache, detectar_provedor, listar_universo
 from .config import caminho_absoluto
 
 ORDEM_VEREDITO = {"comprar": 0, "preparar": 1, "evitar": 2, "neutro": 3}
@@ -32,6 +32,10 @@ class Motor:
             "resultados": [],
             "alertas_enviados": 0,
             "erros": [],
+            "fonte": None,
+            "conexao_ok": None,
+            "parcial": False,
+            "progresso": {"feitos": 0, "total": 0},
         }
         self._universo = []
         self._universo_atualizado = 0
@@ -97,11 +101,46 @@ class Motor:
             self._universo_atualizado = time.time()
         return self._universo
 
+    def _publicar_parcial(self, resultados, pares, feitos, erros, inicio):
+        with self.trava:
+            self.estado.update({
+                "varrendo": True,
+                "universo": pares,
+                "progresso": {"feitos": feitos, "total": len(pares)},
+                "resultados": sorted(
+                    resultados,
+                    key=lambda r: (ORDEM_VEREDITO.get(r["confluencia"]["veredito"], 9),
+                                   -r["confluencia"]["score"]),
+                ),
+                "erros": erros[:20],
+                "parcial": True,
+                "duracao_segundos": round(time.time() - inicio, 1),
+            })
+
     def varrer_uma_vez(self):
         inicio = time.time()
         with self.trava:
             self.estado["varrendo"] = True
             self.estado["erros"] = []
+
+        # confere a fonte de dados antes de varrer, para dar um erro claro no painel
+        try:
+            fonte = detectar_provedor()
+            with self.trava:
+                self.estado["fonte"] = PROVEDOR.get("detalhe") or fonte
+                self.estado["conexao_ok"] = True
+        except Exception as erro:
+            with self.trava:
+                self.estado.update({
+                    "varrendo": False,
+                    "conexao_ok": False,
+                    "fonte": None,
+                    "atualizado_em": int(time.time()),
+                    "erros": [str(erro)],
+                })
+            print(f"[motor] sem acesso aos dados de mercado: {erro}", flush=True)
+            return self.ler_estado()
+
         resultados, erros = [], []
         enviados = 0
         try:
@@ -111,7 +150,7 @@ class Motor:
             erros.append(f"universo: {erro}")
 
         timeframes = self.cfg["mercado"]["timeframes"]
-        for symbol in pares:
+        for indice, symbol in enumerate(pares, start=1):
             candles_maior = None
             if self.cfg["contexto"]["ativo"]:
                 try:
@@ -137,6 +176,8 @@ class Motor:
                     erros.append(f"{symbol} {timeframe}: {type(erro).__name__} {erro}")
                     if len(erros) <= 3:
                         traceback.print_exc()
+            # publica o que ja foi analisado para o painel nao ficar vazio na 1a varredura
+            self._publicar_parcial(resultados, pares, indice, erros, inicio)
 
         resultados.sort(
             key=lambda r: (
@@ -155,6 +196,8 @@ class Motor:
                     "resultados": resultados,
                     "alertas_enviados": self.estado.get("alertas_enviados", 0) + enviados,
                     "erros": erros[:20],
+                    "parcial": False,
+                    "progresso": {"feitos": len(pares), "total": len(pares)},
                 }
             )
         return self.ler_estado()

@@ -1,4 +1,9 @@
-"""Acesso aos dados publicos da Binance (sem chave de API) com cache em SQLite."""
+"""Acesso aos dados publicos de mercado (sem chave de API) com cache em SQLite.
+
+Fonte principal: Binance. Se nenhum host da Binance responder (bloqueio de rede, DNS,
+restricao regional), o scanner troca sozinho para a API publica da Bybit, que usa o mesmo
+formato de simbolo (BTCUSDT) e tambem nao exige conta.
+"""
 
 import json
 import os
@@ -28,6 +33,15 @@ MS_POR_TIMEFRAME = {
 }
 
 SUFIXOS_ALAVANCADOS = ("UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT")
+
+HOST_BYBIT = "https://api.bybit.com"
+INTERVALOS_BYBIT = {
+    "1m": "1", "3m": "3", "5m": "5", "15m": "15", "30m": "30",
+    "1h": "60", "2h": "120", "4h": "240", "1d": "D",
+}
+
+# provedor em uso; detectado na primeira chamada e reaproveitado
+PROVEDOR = {"nome": None, "detalhe": "", "detectado_em": 0}
 
 
 class ErroRede(Exception):
@@ -61,11 +75,88 @@ def _requisitar(caminho, parametros=None, tentativas=3, tempo_limite=15):
     raise ErroRede(ultimo_erro or "falha desconhecida ao acessar a Binance")
 
 
+def _requisitar_bybit(caminho, parametros=None, tentativas=2, tempo_limite=15):
+    consulta = ("?" + urllib.parse.urlencode(parametros)) if parametros else ""
+    ultimo_erro = None
+    for tentativa in range(tentativas):
+        url = HOST_BYBIT + caminho + consulta
+        try:
+            pedido = urllib.request.Request(url, headers={"User-Agent": "scanner-wyckoff/1.0"})
+            with urllib.request.urlopen(pedido, timeout=tempo_limite) as resposta:
+                dados = json.loads(resposta.read().decode("utf-8"))
+            if dados.get("retCode") not in (0, None):
+                raise ErroRede(f"bybit retCode={dados.get('retCode')} {dados.get('retMsg')}")
+            return dados.get("result") or {}
+        except Exception as erro:
+            ultimo_erro = f"{type(erro).__name__} em bybit: {erro}"
+            time.sleep(1 + tentativa)
+    raise ErroRede(ultimo_erro or "falha ao acessar a Bybit")
+
+
+def detectar_provedor(forcar=False):
+    """Escolhe a fonte de dados disponivel: Binance e, se falhar, Bybit."""
+    if PROVEDOR["nome"] and not forcar and time.time() - PROVEDOR["detectado_em"] < 1800:
+        return PROVEDOR["nome"]
+    erros = []
+    try:
+        _requisitar("/api/v3/ping", tentativas=1, tempo_limite=8)
+        PROVEDOR.update({"nome": "binance", "detalhe": "Binance (dados publicos)",
+                         "detectado_em": time.time()})
+        return "binance"
+    except Exception as erro:
+        erros.append(str(erro))
+    try:
+        _requisitar_bybit("/v5/market/time", tentativas=1, tempo_limite=8)
+        PROVEDOR.update({"nome": "bybit",
+                         "detalhe": "Bybit (Binance inacessivel desta rede)",
+                         "detectado_em": time.time()})
+        return "bybit"
+    except Exception as erro:
+        erros.append(str(erro))
+    PROVEDOR.update({"nome": None, "detalhe": " | ".join(erros), "detectado_em": time.time()})
+    raise ErroRede(
+        "nenhuma fonte de dados respondeu. Verifique a internet, o firewall/antivirus, "
+        "VPN ou proxy. Detalhe: " + " | ".join(erros)[:400]
+    )
+
+
+def diagnosticar():
+    """Testa cada endereco individualmente; util quando o painel nao traz dados."""
+    linhas = []
+    for host in HOSTS:
+        url = host + "/api/v3/ping"
+        inicio = time.time()
+        try:
+            pedido = urllib.request.Request(url, headers={"User-Agent": "scanner-wyckoff/1.0"})
+            with urllib.request.urlopen(pedido, timeout=8) as resposta:
+                resposta.read()
+            linhas.append((host, True, f"ok em {int((time.time()-inicio)*1000)} ms"))
+        except Exception as erro:
+            linhas.append((host, False, f"{type(erro).__name__}: {erro}"))
+    try:
+        _requisitar_bybit("/v5/market/time", tentativas=1, tempo_limite=8)
+        linhas.append((HOST_BYBIT, True, "ok"))
+    except Exception as erro:
+        linhas.append((HOST_BYBIT, False, f"{type(erro).__name__}: {erro}"))
+    proxies = {
+        chave: valor
+        for chave, valor in os.environ.items()
+        if chave.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
+    }
+    return linhas, proxies
+
+
 def testar_conexao():
     try:
-        _requisitar("/api/v3/ping", tentativas=1)
-        servidor = _requisitar("/api/v3/time", tentativas=1)
-        return True, f"conexao ok (hora do servidor: {servidor.get('serverTime')})"
+        nome = detectar_provedor(forcar=True)
+        if nome == "binance":
+            servidor = _requisitar("/api/v3/time", tentativas=1)
+            return True, f"Binance ok (hora do servidor: {servidor.get('serverTime')})"
+        servidor = _requisitar_bybit("/v5/market/time", tentativas=1)
+        return True, (
+            "Bybit ok - a Binance nao respondeu desta rede, o scanner vai usar a Bybit "
+            f"(hora do servidor: {servidor.get('timeSecond')})"
+        )
     except Exception as erro:
         return False, str(erro)
 
@@ -158,13 +249,41 @@ def _converter(linhas):
     return saida
 
 
+def _klines_bybit(symbol, interval, limite):
+    intervalo = INTERVALOS_BYBIT.get(interval)
+    if not intervalo:
+        raise ErroRede(f"timeframe {interval} nao suportado na Bybit")
+    resultado = _requisitar_bybit(
+        "/v5/market/kline",
+        {"category": "spot", "symbol": symbol, "interval": intervalo,
+         "limit": min(int(limite) + 1, 1000)},
+    )
+    passo = MS_POR_TIMEFRAME.get(interval, 300_000)
+    saida = []
+    for l in reversed(resultado.get("list") or []):  # a Bybit devolve do mais novo ao mais antigo
+        inicio = int(l[0])
+        saida.append({
+            "open_time": inicio,
+            "open": float(l[1]),
+            "high": float(l[2]),
+            "low": float(l[3]),
+            "close": float(l[4]),
+            "volume": float(l[5]),
+            "close_time": inicio + passo - 1,
+            "trades": 0,
+        })
+    return saida
+
+
 def buscar_klines(symbol, interval, limite=400, fim=None):
     """Candles fechados mais recentes. O candle em formacao e descartado."""
-    parametros = {"symbol": symbol, "interval": interval, "limit": min(int(limite) + 1, 1000)}
-    if fim:
-        parametros["endTime"] = int(fim)
-    dados = _requisitar("/api/v3/klines", parametros)
-    candles = _converter(dados)
+    if detectar_provedor() == "bybit":
+        candles = _klines_bybit(symbol, interval, limite)
+    else:
+        parametros = {"symbol": symbol, "interval": interval, "limit": min(int(limite) + 1, 1000)}
+        if fim:
+            parametros["endTime"] = int(fim)
+        candles = _converter(_requisitar("/api/v3/klines", parametros))
     agora = int(time.time() * 1000)
     candles = [c for c in candles if c["close_time"] < agora]
     return candles[-limite:]
@@ -203,14 +322,27 @@ def listar_universo(cfg):
     cotacao = cfg["mercado"]["moeda_cotacao"]
     excluir = set(uni.get("excluir") or [])
 
-    info = _requisitar("/api/v3/exchangeInfo", {"permissions": "SPOT"})
-    negociaveis = {
-        s["symbol"]
-        for s in info.get("symbols", [])
-        if s.get("status") == "TRADING" and s.get("quoteAsset") == cotacao
-    }
+    if detectar_provedor() == "bybit":
+        info = _requisitar_bybit("/v5/market/instruments-info", {"category": "spot"})
+        negociaveis = {
+            s["symbol"]
+            for s in info.get("list", [])
+            if s.get("status") == "Trading" and s.get("quoteCoin") == cotacao
+        }
+        resultado = _requisitar_bybit("/v5/market/tickers", {"category": "spot"})
+        tickers = [
+            {"symbol": t.get("symbol"), "quoteVolume": t.get("turnover24h")}
+            for t in resultado.get("list", [])
+        ]
+    else:
+        info = _requisitar("/api/v3/exchangeInfo", {"permissions": "SPOT"})
+        negociaveis = {
+            s["symbol"]
+            for s in info.get("symbols", [])
+            if s.get("status") == "TRADING" and s.get("quoteAsset") == cotacao
+        }
+        tickers = _requisitar("/api/v3/ticker/24hr")
 
-    tickers = _requisitar("/api/v3/ticker/24hr")
     candidatos = []
     for t in tickers:
         sym = t.get("symbol", "")

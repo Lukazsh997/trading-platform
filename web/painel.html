@@ -85,6 +85,12 @@
   .vazio{color:var(--fraco);padding:40px;text-align:center;border:1px dashed var(--borda);
          border-radius:12px}
   .erros{color:#e8a0a3;font-size:12px;margin-top:10px}
+  .aviso{border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13.5px;line-height:1.6}
+  .aviso.falha{background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.45);color:#f3b4b6}
+  .aviso.trabalhando{background:rgba(76,141,255,.08);border:1px solid rgba(76,141,255,.35);color:#a8c6ff}
+  .aviso b{color:var(--texto)}
+  .aviso code{background:#0d141d;border:1px solid var(--borda);border-radius:6px;padding:1px 6px;
+              font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
   h2{font-size:15px;margin:0 0 10px} h3{font-size:13px;color:var(--suave);margin:18px 0 8px;
      text-transform:uppercase;letter-spacing:.5px}
   .mono{font-variant-numeric:tabular-nums}
@@ -114,6 +120,7 @@
 <main>
   <!-- ------------------------------------------------------------------ RADAR -->
   <section id="aba-radar">
+    <div id="aviso" class="oculto"></div>
     <div class="filtros">
       <input id="busca" placeholder="filtrar par (ex.: SOL)" style="width:180px">
       <select id="f-tf"><option value="">todos os timeframes</option></select>
@@ -272,11 +279,36 @@ function filtrados(){
   });
 }
 
+function pintarAviso(){
+  const d = estado.dados, caixa = document.getElementById("aviso");
+  const prog = d.progresso||{};
+  if(d.conexao_ok === false){
+    caixa.className = "aviso falha";
+    caixa.innerHTML = `<b>Sem acesso aos dados de mercado.</b> O scanner tentou a Binance e a Bybit e
+      nenhuma respondeu nesta rede.<br>Teste no terminal com <code>python executar.py conexao</code>.
+      Causas comuns: internet caiu, firewall/antivirus bloqueando o Python, proxy da empresa, ou VPN ativa.
+      <br><span style="color:var(--suave)">${(d.erros||[]).join(" | ")}</span>`;
+    caixa.classList.remove("oculto"); return;
+  }
+  if(d.varrendo && (d.resultados||[]).length===0){
+    caixa.className = "aviso trabalhando";
+    caixa.innerHTML = `<b>Primeira varredura em andamento.</b> Baixando o historico de candles de
+      ${prog.total||"varios"} pares — isso leva de 1 a 3 minutos na primeira vez; depois so as
+      atualizacoes sao baixadas e cada ciclo fica rapido. Os cartoes vao aparecendo conforme ficam prontos.`;
+    caixa.classList.remove("oculto"); return;
+  }
+  caixa.classList.add("oculto");
+}
+
 function pintarRadar(){
   const lista = filtrados();
+  pintarAviso();
+  const d = estado.dados;
   document.getElementById("grade").innerHTML = lista.length
     ? lista.map(cartaoAtivo).join("")
-    : `<div class="vazio">nenhum ativo com esses filtros no ciclo atual</div>`;
+    : (d.varrendo
+        ? `<div class="vazio">analisando os pares... os cartoes aparecem aqui conforme ficam prontos</div>`
+        : `<div class="vazio">nenhum ativo com esses filtros no ciclo atual</div>`);
   document.getElementById("contagem").textContent = `${lista.length} de ${(estado.dados.resultados||[]).length} leituras`;
   const erros = estado.dados.erros||[];
   document.getElementById("erros").innerHTML = erros.length? "avisos: "+erros.slice(0,5).join(" | ") : "";
@@ -286,6 +318,7 @@ function pintarStatus(){
   const d = estado.dados;
   const cont = {};
   (d.resultados||[]).forEach(r=>cont[r.confluencia.veredito]=(cont[r.confluencia.veredito]||0)+1);
+  const prog = d.progresso||{};
   document.getElementById("status").innerHTML = `
     <span>ciclo <b>${d.ciclo||0}</b></span>
     <span>atualizado <b>${hora(d.atualizado_em)}</b></span>
@@ -293,7 +326,9 @@ function pintarStatus(){
     <span>comprar <b style="color:var(--verde)">${cont.comprar||0}</b></span>
     <span>esperar gatilho <b style="color:var(--ambar)">${cont.preparar||0}</b></span>
     <span>alertas <b>${d.alertas_enviados||0}</b></span>
-    ${d.varrendo?"<span>varrendo...</span>":""}`;
+    ${d.fonte?`<span>fonte <b>${d.fonte}</b></span>`:""}
+    ${d.varrendo?`<span style="color:var(--azul)">varrendo <b>${prog.feitos||0}</b> de <b>${prog.total||0}</b></span>`:""}
+    ${d.conexao_ok===false?`<span style="color:var(--vermelho)"><b>sem conexao com a corretora</b></span>`:""}`;
 }
 
 /* -------------------------------------------------------------------- grafico */
